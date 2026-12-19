@@ -2,57 +2,44 @@
 
 class Container
 {
-    private array $dependencyTable = [];
+    private array $table = [];
+    private array $path = [];
 
-    public function register(string $className)
+    public function register(string $class)
     {
-        $reflection = new ReflectionClass($className);
-        $constructor = $reflection->getConstructor();
+        $ref = new ReflectionClass($class);
 
-        if (!array_key_exists($className, $this->dependencyTable)) {
-            $this->dependencyTable[$className] = [];
-        } else {
+        $construct = $ref->getConstructor();
+        if ($construct == null) {
+            $this->table[$class] = [];
             return;
         }
 
-        if ($constructor == null)
-            return;
-
-        $parameters = $constructor->getParameters();
-
-        foreach ($parameters as $parameter) {
-            $parameterType = $parameter->getType();
-
-            if ($parameterType == null) {
-                echo "Error: please use type hints for constructor parameter `" . $parameter->getName() . "` in class `" . $className . '`';
-                die;
-            }
-
-            $parameterTypeName = $parameterType->getName();
-
-            if(in_array($parameterTypeName, array_keys($this->dependencyTable))){
-                echo 'Error: circular dependency detected!';
-                exit;
-            }
-
-            $this->dependencyTable[$className][] = $parameterTypeName;
-            $this->register($parameterTypeName);
+        $params = $construct->getParameters();
+        $this->table[$class] = [];
+        foreach ($params as $param) {
+            $this->table[$class][] = $param->getType()->getName();
         }
     }
 
-    public function create(string $className)
+    public function create(string $class)
     {
-        if (!array_key_exists($className, $this->dependencyTable)) {
-            echo 'Error: please register `' . $className . '` first!';
-            die;
+        if (in_array($class, $this->path)) {
+            echo "<b style='color: blue;'>Error: circular dependency detected!</b>";
+            exit;
         }
 
-        $arguments = [];
+        $deps = [];
+        $this->path[] = $class;
 
-        foreach ($this->dependencyTable[$className] as $dependency) {
-            $arguments[] = $this->create($dependency);
+        foreach ($this->table[$class] as $dep) {
+            $deps[] = $this->create($dep);
         }
 
-        return new $className(...$arguments);
+        if(count($deps) === 0){
+            $this->path = [];
+        }
+
+        return new $class(...$deps);
     }
 }
